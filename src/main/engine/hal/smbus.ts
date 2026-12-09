@@ -117,6 +117,50 @@ function nullLock(): GlobalLock {
 let globalLock: GlobalLock | null = null;
 
 /* ------------------------------------------------------------------ *
+ * Protecao do SPD                                                    *
+ * ------------------------------------------------------------------ */
+
+/**
+ * Faixa do SPD: a EEPROM JEDEC de cada modulo de memoria.
+ *
+ * Um endereco por slot, 0x50 a 0x57. Ali moram os timings que a BIOS le no
+ * POST para saber como falar com a RAM.
+ */
+const SPD_ADDR_MIN = 0x50;
+const SPD_ADDR_MAX = 0x57;
+
+/**
+ * Recusa qualquer escrita no SPD.
+ *
+ * Escrever ali reprograma os timings da memoria e a maquina para de bootar —
+ * sem tela, sem POST, e sem desfazer pela BIOS, porque a BIOS depende
+ * justamente do que foi sobrescrito. Nao e um bug que o usuario reporta; e um
+ * PC que nao liga mais.
+ *
+ * A regra existia como comentario dentro do driver da Kingston, que foi
+ * escrito a mao e com cuidado. Isso basta enquanto ha dois drivers de SMBus.
+ * Nao basta quando ha dezenas, portados em volume de uma base em C++: um
+ * `dev` trocado por um `0x50` em qualquer um deles chega ao mesmo barramento
+ * por este mesmo metodo.
+ *
+ * Entao a regra desce para onde TODA escrita passa, e nenhum driver — meu,
+ * portado ou futuro — pode contorna-la por engano.
+ *
+ * Nenhum controlador RGB de memoria conhecido mora nesta faixa: Kingston e
+ * HyperX ficam em 0x58+, Corsair em 0x77, Patriot e Crucial em outros. Ler o
+ * SPD continua liberado, e e assim que se descobre que ha um modulo no slot.
+ */
+function assertWritableAddress(addr: number): void {
+  if (addr >= SPD_ADDR_MIN && addr <= SPD_ADDR_MAX) {
+    throw new SmbusError(
+      `escrita bloqueada em 0x${addr.toString(16)}: a faixa 0x50-0x57 e o SPD da memoria. ` +
+        'Escrever nela impede a maquina de bootar. Os controladores RGB de memoria ficam ' +
+        'em outros enderecos (0x58+ na Kingston/HyperX, 0x77 na Corsair).',
+    );
+  }
+}
+
+/* ------------------------------------------------------------------ *
  * Barramento                                                         *
  * ------------------------------------------------------------------ */
 
@@ -185,6 +229,8 @@ export class PawnIoSmbus implements SmbusBus {
     size: number,
     data: readonly (number | bigint)[] = [],
   ): BigUint64Array {
+    if (readWrite === SMBUS_WRITE) assertWritableAddress(addr);
+
     const lock = globalLock ?? nullLock();
     lock.acquire();
     try {

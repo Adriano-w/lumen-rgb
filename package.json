@@ -23,7 +23,8 @@
     "demo:sync": "npm run probe:build && node .probe/scripts/demo-sync.js",
     "probe:span": "npm run probe:build && node .probe/scripts/probe-span.js",
     "probe:validation": "npm run probe:build && node .probe/scripts/probe-validation.js",
-    "probe:diagnostics": "npm run probe:build && node .probe/scripts/probe-diagnostics.js"
+    "probe:diagnostics": "npm run probe:build && node .probe/scripts/probe-diagnostics.js",
+    "probe:spd-guard": "npm run probe:build && node .probe/scripts/probe-spd-guard.js"
   },
   "dependencies": {
     "electron-log": "^5.4.4",
